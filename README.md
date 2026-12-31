@@ -28,6 +28,8 @@ jobs:
       FLUX_LICENSE_KEY: ${{ secrets.FLUX_LICENSE_KEY }}
 ```
 
+A site that already has a `COMPOSER_AUTH` secret can pass that instead of the two Flux ones.
+
 Every input is optional. They are listed at the top of [laravel-ci.yml](.github/workflows/laravel-ci.yml).
 
 To change it, open a pull request; the self-test runs the workflow with each database. Then tag a new version and move the sites to it, one first.
