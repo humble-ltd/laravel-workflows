@@ -1,0 +1,125 @@
+name: Laravel CI
+
+on:
+  workflow_call:
+    inputs:
+      database:
+        description: mysql, pgsql or sqlite
+        type: string
+        default: sqlite
+      create-databases:
+        description: MySQL or Postgres databases to create, separated by spaces
+        type: string
+        default: ''
+      browser:
+        description: Install Chromium for browser tests
+        type: boolean
+        default: false
+      php-version:
+        type: string
+        default: '8.5'
+      node-version:
+        type: string
+        default: '24'
+    secrets:
+      FLUX_USERNAME:
+        required: false
+      FLUX_LICENSE_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+
+    # A service with an empty image is not started.
+    services:
+      mysql:
+        image: ${{ inputs.database == 'mysql' && 'mysql:8.4' || '' }}
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      postgres:
+        image: ${{ inputs.database == 'pgsql' && 'postgres:17' || '' }}
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      COMPOSER_CACHE_DIR: /home/runner/.composer-cache
+      DB_HOST: 127.0.0.1
+      DB_USERNAME: ${{ inputs.database == 'pgsql' && 'postgres' || 'root' }}
+      DB_PASSWORD: ${{ inputs.database == 'pgsql' && 'postgres' || '' }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: ${{ inputs.php-version }}
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Cache Composer
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.COMPOSER_CACHE_DIR }}
+          key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
+          restore-keys: ${{ runner.os }}-composer-
+
+      - name: Create databases
+        if: inputs.create-databases != '' && inputs.database != 'sqlite'
+        run: |
+          for name in $DATABASES; do
+            if [ "$DATABASE" = mysql ]; then
+              mysql -h 127.0.0.1 -u root -e "CREATE DATABASE \`$name\`"
+            else
+              PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -c "CREATE DATABASE \"$name\""
+            fi
+          done
+        env:
+          DATABASE: ${{ inputs.database }}
+          DATABASES: ${{ inputs.create-databases }}
+
+      - name: Authenticate Flux UI
+        run: |
+          if [ -n "$FLUX_LICENSE_KEY" ]; then
+            composer config --global --auth http-basic.composer.fluxui.dev "$FLUX_USERNAME" "$FLUX_LICENSE_KEY"
+          fi
+        env:
+          FLUX_USERNAME: ${{ secrets.FLUX_USERNAME }}
+          FLUX_LICENSE_KEY: ${{ secrets.FLUX_LICENSE_KEY }}
+
+      - name: Setup application
+        run: composer setup
+
+      # No --with-deps: the runner already has Chromium's libraries, and the apt update has hung for minutes.
+      - name: Install Chromium
+        if: inputs.browser
+        run: npx --yes playwright install chromium
+
+      - name: Run checks
+        run: composer ci:check

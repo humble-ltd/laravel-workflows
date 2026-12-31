@@ -1,0 +1,8 @@
+{
+    "name": "humble-ltd/laravel-workflows",
+    "description": "Stands in for a Laravel app when the shared workflow tests itself.",
+    "scripts": {
+        "setup": "composer install",
+        "ci:check": "@php self-test.php"
+    }
+}

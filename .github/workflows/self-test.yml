@@ -1,0 +1,25 @@
+name: Self-test
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        include:
+          - database: sqlite
+            browser: true
+          - database: mysql
+          - database: pgsql
+    uses: ./.github/workflows/laravel-ci.yml
+    with:
+      database: ${{ matrix.database }}
+      create-databases: app app-testing
+      browser: ${{ matrix.browser || false }}
