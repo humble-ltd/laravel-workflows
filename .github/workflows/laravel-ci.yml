@@ -26,6 +26,9 @@ on:
         required: false
       FLUX_LICENSE_KEY:
         required: false
+      COMPOSER_AUTH:
+        description: Composer's auth.json, for a site that has this in place of the two Flux secrets
+        required: false
 
 permissions:
   contents: read
@@ -115,6 +118,8 @@ jobs:
 
       - name: Setup application
         run: composer setup
+        env:
+          COMPOSER_AUTH: ${{ secrets.COMPOSER_AUTH }}
 
       # No --with-deps: the runner already has Chromium's libraries, and the apt update has hung for minutes.
       - name: Install Chromium
